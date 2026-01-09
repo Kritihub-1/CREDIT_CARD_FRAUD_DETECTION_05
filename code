@@ -1,0 +1,122 @@
+# Importing the libraries
+import numpy as np
+import matplotlib.pyplot as plt
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve
+from sklearn.ensemble import RandomForestClassifier
+from xgboost import XGBClassifier
+import warnings
+from scipy import stats
+import seaborn as sns
+from sklearn.impute import SimpleImputer
+
+# Ignore warnings for cleaner output
+warnings.filterwarnings("ignore", message="numpy.dtype size changed")
+warnings.filterwarnings("ignore", message="numpy.ufunc size changed")
+
+# Load dataset
+dataset = pd.read_csv("C:\\Users\\HP\\Downloads\\creditcard_2023.csv")  # Update with your actual file path
+print("Columns in dataset:", dataset.columns)
+
+# 1. Handling Missing Values
+# Fill missing values with the mean of each column
+imputer = SimpleImputer(strategy='mean')
+dataset.iloc[:, :] = imputer.fit_transform(dataset)
+
+# Check if any missing values remain
+print("\nMissing values after imputation:\n", dataset.isnull().sum())
+
+# 2. Handle Outliers
+# Identify and remove outliers using z-scores (values > 3 standard deviations away from the mean)
+# We'll use z-scores to detect outliers in all the numeric columns (not including 'Class' as it's the target)
+
+numeric_columns = dataset.select_dtypes(include=[np.number]).columns
+dataset_no_outliers = dataset.copy()
+
+#calculate z-scores
+z_scores = np.abs(stats.zscore(dataset[numeric_columns]))
+
+# Identify outliers (z-score > 3)
+outliers = (z_scores > 3).all(axis=1)
+# Remove the rows containing outliers
+dataset_no_outliers = dataset[~outliers]
+
+print(f"\nShape of dataset before removing outliers: {dataset.shape}")
+print(f"Shape of dataset after removing outliers: {dataset_no_outliers.shape}")
+
+# If 'class' is indeed the correct column, you can proceed
+fraud = dataset[dataset['Class']==1]
+normal = dataset[dataset['Class']==0]
+#count_classes = pd.value_counts(dataset['class'], sort = true)
+count_classes = pd.Series(dataset ['Class']).value_counts(sort = True)
+count_classes.plot(kind = 'bar', rot=0)
+plt.title("Transaction Class Distribution")
+LABELS = ["normal", "fraud"]
+plt.xticks(range(2), LABELS)
+plt.xlabel("Class")
+plt.ylabel("frequency")
+X = dataset.iloc[:,[1,29]].values
+y = dataset.iloc[:,30].values
+X_train, X_test, y_train, y_test = train_test_split(X,y, test_size= 0.25, random_state=0)
+
+# Function to plot confusion matrix
+def plot_confusion_matrix(cm, model_name):
+    plt.figure(figsize=(5,5))
+    sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', cbar=False, xticklabels=['Normal', 'Fraud'], yticklabels=['Normal', 'Fraud'])
+    plt.title(f'Confusion Matrix for {model_name}')
+    plt.xlabel('Predicted')
+    plt.ylabel('Actual')
+    plt.show()
+
+classifier = LogisticRegression(random_state=0)
+classifier.fit(X_train, y_train)
+y_pred1 = classifier.predict(X_test)
+cm1 = confusion_matrix(y_test, y_pred1)
+# Plot confusion matrix for Logistic Regression
+plot_confusion_matrix(cm1, "Logistic Regression")
+probs = classifier.predict_proba(X_test)
+probs = probs[:,1]
+auc1 = roc_auc_score(y_test,probs)
+print('AUC for Normal Logistic Regression:%3f'% auc1)
+fpr, tpr, thresholds = roc_curve(y_test, probs)
+plt.plot([0,1],[0,1],linestyle='--')
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.plot(fpr,tpr,marker='.')
+plt.show()
+
+model= XGBClassifier()
+model.fit(X_train, y_train)
+y_pred2 = model.predict(X_test)
+cm2 = confusion_matrix(y_test, y_pred2)
+# Plot confusion matrix for XGBoost
+plot_confusion_matrix(cm2, "XGBoost")
+probs = model.predict_proba(X_test)
+probs = probs[:,1]
+auc2 = roc_auc_score(y_test, probs)
+print('AUC for normal XGBoost: %3f'% auc2)
+fpr, tpr, thresholds = roc_curve(y_test,probs)
+plt.plot([0,1],[0,1], linestyle = '--')
+plt.plot(fpr,tpr,marker='.')
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.show()
+
+classifier = RandomForestClassifier(n_estimators = 30, oob_score= True,random_state=0)
+classifier.fit(X_train, y_train)
+y_pred3 = classifier.predict(X_test)
+cm3 = confusion_matrix(y_test, y_pred3)
+# Plot confusion matrix for Random Forest
+plot_confusion_matrix(cm3, "Random Forest")
+probs = classifier.predict_proba(X_test)
+probs = probs[:,1]
+auc3 = roc_auc_score(y_test, probs)
+print('AUC for normal Random Forest: %3f'% auc3)
+fpr, tpr, thresholds = roc_curve(y_test,probs)
+plt.plot([0,1],[0,1], linestyle = '--')
+plt.plot(fpr,tpr,marker='.')
+plt.xlabel("False Positive Rate")
+plt.ylabel("True Positive Rate")
+plt.show()
